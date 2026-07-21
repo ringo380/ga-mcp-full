@@ -24,7 +24,7 @@ The preferred install is via the **Robworks Claude Code Plugins** marketplace:
 
 ```bash
 pip install ga-mcp-full
-claude plugin marketplace add ringo380/robworks-claude-code-plugins
+claude plugin marketplace add robworks-code/robworks-claude-code-plugins
 claude plugin install ga-mcp-full@robworks-claude-code-plugins
 ```
 
@@ -188,7 +188,7 @@ Issues and PRs welcome at https://github.com/ringo380/ga-mcp-full/issues.
 
 ## Related
 
-- [Robworks Claude Code Plugins marketplace](https://github.com/ringo380/robworks-claude-code-plugins) — catalogs this plugin alongside future plugins from `@ringo380`
+- [Robworks Claude Code Plugins marketplace](https://github.com/robworks-code/robworks-claude-code-plugins) — catalogs this plugin alongside future plugins from `@ringo380`
 - [Claude Code plugin docs](https://code.claude.com/docs/en/plugins)
 - [MCP specification](https://modelcontextprotocol.io/)
 - [Google Analytics Admin API](https://developers.google.com/analytics/devguides/config/admin/v1)

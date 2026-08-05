@@ -85,11 +85,19 @@ cat <<INTRO
 This script will:
   1. Clear any cached ga-mcp-full OAuth credentials
   2. Start an ffmpeg screen recording (full display, no time cap)
-  3. Run \`ga-mcp-full auth login\` — your browser will open
-  4. PAUSE for you to click through Google's consent screen
-  5. Run a WRITE tool call (create + archive a custom dimension) that
-     can ONLY succeed with the analytics.edit scope
-  6. Stop recording (signals ffmpeg to flush the MP4)
+  3. Show the consent-screen checklist, then PAUSE for you to read it
+  4. Run \`ga-mcp-full auth login\` - your browser will open
+  5. PAUSE while you expand the scope list, confirm the language is
+     English, and grant consent
+  6. Run a READ call (run_report) that needs analytics.readonly
+  7. Run a WRITE call (create + archive a custom dimension) that can
+     ONLY succeed with the analytics.edit scope
+  8. PAUSE for you to demonstrate the same scopes through a live Claude
+     Code session (the real MCP product surface)
+  9. Stop recording (signals ffmpeg to flush the MP4)
+
+You will be asked to press Enter three times during the recording
+(steps 3, 5 and 8). Everything else runs on its own.
 
 What Google wants to see in the finished video:
   • The "ga-mcp-full" OAuth client name in the consent screen
@@ -157,11 +165,36 @@ fi
 clear
 cat <<'DEMO'
 ╭──────────────────────────────────────────────────────────╮
-│  ga-mcp-full · OAuth + analytics.edit scope demo         │
+│  ga-mcp-full  ·  OAuth consent + both scopes in use      │
+│  analytics.readonly  +  analytics.edit                   │
 ╰──────────────────────────────────────────────────────────╯
 
 DEMO
 sleep 1
+
+# Google's reviewers rejected two earlier submissions for exactly the
+# two things below, so they are prompted on-screen rather than left to
+# the operator's memory:
+#   Apr 22: "Click '# services' to reveal the scopes your application is
+#            requesting from your users."
+#   Jun 16: "Please ensure the language setting on the bottom-left corner
+#            of the consent screen is toggled to 'English.'"
+cat <<'CONSENT'
+  On the Google consent screen that is about to open, do ALL of these
+  before clicking Continue, slowly enough to be readable on video:
+
+    1. Confirm the bottom-left language selector reads "English".
+       If it does not, switch it before going further.
+    2. Click the "ga-mcp-full wants access to your Google Account"
+       services/permissions disclosure (shown as "N services" or an
+       expand arrow) so the FULL scope list is visible on screen.
+    3. Leave the expanded scope list on screen for ~3 seconds so both
+       analytics.readonly and analytics.edit are legible.
+    4. Then grant consent.
+
+CONSENT
+read -r -p "  Press Enter when you have read the above to open the consent screen. "
+echo ""
 
 echo "$ ga-mcp-full auth login"
 sleep 1
@@ -263,6 +296,38 @@ PY
 echo ""
 echo "$ # analytics.edit is the minimum scope that supports the admin write API"
 sleep 2
+
+# Google (Jun 16) asked for "the app functionalities that utilize the
+# requested OAuth scopes" and "all points of integration with the Google
+# API". The calls above exercise the scopes but run as a script, which a
+# reviewer can read as a test harness rather than the product. The actual
+# product surface is an MCP client calling the tools over stdio, so the
+# recording pauses here for a live demonstration of that integration.
+echo ""
+cat <<'MCPDEMO'
+╭──────────────────────────────────────────────────────────╮
+│  Same scopes, used through the real product surface:     │
+│  an MCP client calling ga-mcp-full over stdio            │
+╰──────────────────────────────────────────────────────────╯
+
+  Now, WITHOUT stopping the recording:
+
+    1. Switch to a Claude Code window that has the ga-mcp-full plugin
+       installed (the MCP server registers its tools as
+       mcp__ga-mcp-full__*).
+    2. Ask it, in plain language, to pull a GA4 report - for example:
+         "Use ga-mcp-full to run a report of sessions by date for the
+          last 7 days on property <YOUR_PROPERTY_ID>."
+    3. Let the tool call and its returned GA4 data render on screen.
+       This is the analytics.readonly scope in product use.
+    4. Then ask it to list the property's custom dimensions, e.g.:
+         "Now list the custom dimensions on that property."
+       This is the analytics.edit scope in product use.
+    5. Switch back to this terminal.
+
+MCPDEMO
+read -r -p "  Press Enter once the Claude Code demonstration is complete. "
+echo ""
 
 # Step 4: stop recording. SIGINT (not SIGTERM) lets ffmpeg flush the
 # moov atom and write a playable MP4. SIGTERM mid-encode produces a

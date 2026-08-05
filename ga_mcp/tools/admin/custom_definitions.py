@@ -123,8 +123,12 @@ async def archive_custom_dimension(
     """Archives (soft-deletes) a custom dimension. Archived dimensions can still
     appear in reports for historical data but no new data is collected.
 
-    WARNING: This cannot be undone. The parameter_name cannot be reused after
-    archiving.
+    WARNING: This cannot be undone. The archived definition itself is not
+    recoverable.
+
+    The parameter_name IS reusable afterwards: creating a new custom
+    dimension with the same parameter_name succeeds and returns a new ID.
+    Verified against the live Admin API on 2026-08-05.
 
     Args:
         property_id: The GA4 property ID (number or 'properties/<number>').
@@ -252,7 +256,12 @@ async def archive_custom_metric(
     """Archives (soft-deletes) a custom metric. Archived metrics still appear
     in reports for historical data but no new data is collected.
 
-    WARNING: This cannot be undone. The parameter_name cannot be reused.
+    WARNING: This cannot be undone. The archived definition itself is not
+    recoverable.
+
+    The parameter_name IS reusable afterwards: creating a new custom metric
+    with the same parameter_name succeeds and returns a new ID. Verified
+    against the live Admin API on 2026-08-05.
 
     Args:
         property_id: The GA4 property ID (number or 'properties/<number>').

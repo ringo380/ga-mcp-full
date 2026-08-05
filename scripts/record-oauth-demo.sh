@@ -61,15 +61,38 @@ fi
 
 # Detect the avfoundation device index for "Capture screen 0". Index
 # differs per machine depending on attached cameras / virtual cams.
+#
+# Two traps here, both of which silently broke this script before:
+#
+#   1. `-list_devices true` ALWAYS exits non-zero (251 on this ffmpeg)
+#      after printing the list. That is its documented "immediate exit"
+#      behaviour, not a failure. Combined with `set -e` and `pipefail`,
+#      the command substitution below inherited 251 and killed the whole
+#      script before it printed anything at all, so the symptom was an
+#      instant, silent return to the prompt. Hence the `|| true`.
+#
+#   2. The device line looks like:
+#        [AVFoundation indev @ 0x7f8] [3] Capture screen 0
+#      so splitting on brackets puts the indev banner in field 2 and the
+#      index in field 4. Anchor on the numeric bracket that immediately
+#      precedes "Capture screen", rather than counting fields, so this
+#      does not silently pick up the banner again if the format shifts.
 SCREEN_IDX=$(ffmpeg -f avfoundation -list_devices true -i "" 2>&1 \
-  | awk -F'[][]' '/Capture screen 0/ {print $2; exit}')
-if [ -z "${SCREEN_IDX}" ]; then
-  echo "error: ffmpeg could not find a 'Capture screen 0' avfoundation device." >&2
-  echo "       Run: ffmpeg -f avfoundation -list_devices true -i \"\"" >&2
-  echo "       and confirm screen capture is permitted for this terminal in" >&2
-  echo "       System Settings > Privacy & Security > Screen Recording." >&2
-  exit 1
-fi
+  | sed -n 's/.*\[\([0-9][0-9]*\)\] Capture screen 0.*/\1/p' \
+  | head -1) || true
+
+# Guard against the field-parse regression: anything non-numeric here
+# means the format changed and we would hand ffmpeg a bogus device.
+case "${SCREEN_IDX}" in
+  ''|*[!0-9]*)
+    echo "error: could not parse a numeric avfoundation index for 'Capture screen 0'." >&2
+    echo "       got: '${SCREEN_IDX}'" >&2
+    echo "       Run: ffmpeg -f avfoundation -list_devices true -i \"\"" >&2
+    echo "       and confirm screen capture is permitted for this terminal in" >&2
+    echo "       System Settings > Privacy & Security > Screen Recording." >&2
+    exit 1
+    ;;
+esac
 
 OUTPUT_DIR="${HOME}/Desktop"
 STAMP=$(date +%Y%m%d-%H%M%S)

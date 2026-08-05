@@ -38,7 +38,7 @@
 
 set -euo pipefail
 
-for tool in ga-mcp-full ffmpeg python3; do
+for tool in ga-mcp-full ffmpeg python3 claude; do
   command -v "$tool" >/dev/null 2>&1 || { echo "error: $tool not on PATH" >&2; exit 1; }
 done
 
@@ -94,6 +94,44 @@ case "${SCREEN_IDX}" in
     ;;
 esac
 
+# Renders `claude -p --output-format stream-json` into a transcript that
+# is legible on video: the MCP tool name, its arguments, the size of the
+# payload that came back, and the model's answer. Without this the demo
+# segment shows only prose, and a reviewer cannot see that a scoped API
+# call took place.
+FMT=$(mktemp -t ga-mcp-fmt).py
+trap 'rm -f "${FMT:?}"' EXIT
+cat >"${FMT}" <<'PYFMT'
+import json, sys
+
+for line in sys.stdin:
+    try:
+        obj = json.loads(line)
+    except ValueError:
+        continue
+    msg = obj.get("message")
+    if not isinstance(msg, dict):
+        continue
+    for block in msg.get("content") or []:
+        if not isinstance(block, dict):
+            continue
+        kind = block.get("type")
+        if kind == "tool_use":
+            name = block.get("name") or ""
+            if "ga-mcp-full" not in name:
+                continue
+            print(f"  [MCP tool call]  {name}")
+            for key, value in (block.get("input") or {}).items():
+                print(f"      {key} = {json.dumps(value)}")
+        elif kind == "tool_result":
+            content = block.get("content")
+            text = content if isinstance(content, str) else json.dumps(content)
+            print(f"  [MCP result]     {len(text)} bytes returned from the Google Analytics API")
+        elif kind == "text" and (block.get("text") or "").strip():
+            print()
+            print(block["text"].strip())
+PYFMT
+
 OUTPUT_DIR="${HOME}/Desktop"
 STAMP=$(date +%Y%m%d-%H%M%S)
 MP4_PATH="${OUTPUT_DIR}/ga-mcp-full-oauth-demo-${STAMP}.mp4"
@@ -115,12 +153,13 @@ This script will:
   6. Run a READ call (run_report) that needs analytics.readonly
   7. Run a WRITE call (create + archive a custom dimension) that can
      ONLY succeed with the analytics.edit scope
-  8. PAUSE for you to demonstrate the same scopes through a live Claude
-     Code session (the real MCP product surface)
+  8. Drive a real MCP client (\`claude -p\`) against the same scopes, so
+     the video shows the product surface and not just a script, then
+     archive anything the model left behind
   9. Stop recording (signals ffmpeg to flush the MP4)
 
-You will be asked to press Enter three times during the recording
-(steps 3, 5 and 8). Everything else runs on its own.
+The ONLY thing you have to do on camera is the consent screen at step 5.
+Everything else, including the MCP client demo, runs unattended.
 
 What Google wants to see in the finished video:
   • The "ga-mcp-full" OAuth client name in the consent screen
@@ -322,34 +361,85 @@ sleep 2
 
 # Google (Jun 16) asked for "the app functionalities that utilize the
 # requested OAuth scopes" and "all points of integration with the Google
-# API". The calls above exercise the scopes but run as a script, which a
-# reviewer can read as a test harness rather than the product. The actual
-# product surface is an MCP client calling the tools over stdio, so the
-# recording pauses here for a live demonstration of that integration.
+# API". The calls above exercise both scopes, but they run as a script
+# against package internals, which a reviewer can fairly read as a test
+# harness rather than as the product. The real surface is an MCP client
+# calling the tools over stdio, so drive an actual one here.
+#
+# `claude -p` on its own is NOT enough for this: its default output is
+# only the final prose answer, so the tool call is invisible and a
+# reviewer cannot tell that an OAuth-scoped API call happened at all.
+# --output-format stream-json exposes the tool_use events, and the
+# formatter below renders them as a readable transcript that names the
+# MCP tool and its arguments on screen.
 echo ""
-cat <<'MCPDEMO'
+cat <<'MCPHDR'
 ╭──────────────────────────────────────────────────────────╮
-│  Same scopes, used through the real product surface:     │
+│  Same scopes, driven through the real product surface:   │
 │  an MCP client calling ga-mcp-full over stdio            │
 ╰──────────────────────────────────────────────────────────╯
+MCPHDR
 
-  Now, WITHOUT stopping the recording:
+# The server registers under different tool-name prefixes depending on
+# whether it was picked up from this repo's .mcp.json (project scope) or
+# from the installed plugin, and its tools are deferred, so ToolSearch
+# has to be permitted too. Allow every form: a denied tool in -p mode
+# degrades silently into prose with no tool call, which is precisely the
+# failure this segment exists to avoid.
+MCP_TOOLS="ToolSearch"
+for _t in run_report create_custom_dimension archive_custom_dimension; do
+  MCP_TOOLS="${MCP_TOOLS},mcp__ga-mcp-full__${_t},mcp__plugin_ga-mcp-full_ga-mcp-full__${_t}"
+done
 
-    1. Switch to a Claude Code window that has the ga-mcp-full plugin
-       installed (the MCP server registers its tools as
-       mcp__ga-mcp-full__*).
-    2. Ask it, in plain language, to pull a GA4 report - for example:
-         "Use ga-mcp-full to run a report of sessions by date for the
-          last 7 days on property <YOUR_PROPERTY_ID>."
-    3. Let the tool call and its returned GA4 data render on screen.
-       This is the analytics.readonly scope in product use.
-    4. Then ask it to list the property's custom dimensions, e.g.:
-         "Now list the custom dimensions on that property."
-       This is the analytics.edit scope in product use.
-    5. Switch back to this terminal.
+run_mcp_demo() {
+  echo ""
+  echo "$ claude -p \"$1\""
+  echo ""
+  # `claude` must not inherit the recorder's stdin, or it consumes the
+  # keystrokes meant for this script.
+  claude -p "$1" \
+    --allowedTools "${MCP_TOOLS}" \
+    --output-format stream-json --verbose \
+    </dev/null 2>/dev/null \
+    | python3 "${FMT}"
+  echo ""
+  sleep 2
+}
 
-MCPDEMO
-read -r -p "  Press Enter once the Claude Code demonstration is complete. "
+# READ through the product: exercises analytics.readonly.
+run_mcp_demo "Use ga-mcp-full to run a report of sessions by date for the last 7 days on property ${GA_DEMO_PROPERTY_ID}."
+
+# WRITE through the product: exercises analytics.edit.
+run_mcp_demo "Use ga-mcp-full to create a custom dimension on property ${GA_DEMO_PROPERTY_ID} with parameter name mcp_demo_scope, display name 'MCP demo scope', event scope, and then immediately archive it."
+
+# The write above is driven by a model, so it is not guaranteed to have
+# archived what it created. Sweep deterministically rather than leaving
+# a stray dimension on a real property.
+echo "$ # cleanup: archive any demo dimension left behind"
+GA_DEMO_PROPERTY_ID="${GA_DEMO_PROPERTY_ID}" python3 - <<'PY'
+import asyncio, os
+from ga_mcp.tools.admin.custom_definitions import (
+    list_custom_dimensions, archive_custom_dimension,
+)
+
+PROPERTY_ID = os.environ["GA_DEMO_PROPERTY_ID"]
+DEMO_PARAMS = {"mcp_demo_scope", "oauth_verify_demo"}
+
+async def main():
+    dims = await list_custom_dimensions(property_id=PROPERTY_ID)
+    stray = [d for d in dims if d.get("parameter_name") in DEMO_PARAMS]
+    if not stray:
+        print("  [ok]        no demo dimensions left on the property")
+        return
+    for d in stray:
+        await archive_custom_dimension(
+            property_id=PROPERTY_ID,
+            custom_dimension_id=d["name"].split("/")[-1],
+        )
+        print(f"  [ok]        archived leftover: {d['parameter_name']}")
+
+asyncio.run(main())
+PY
 echo ""
 
 # Step 4: stop recording. SIGINT (not SIGTERM) lets ffmpeg flush the

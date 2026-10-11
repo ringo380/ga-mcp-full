@@ -1,6 +1,6 @@
 # Privacy Policy — ga-mcp-full
 
-**Last updated:** 2026-06-09
+**Last updated:** 2026-10-10
 **Project:** [ga-mcp-full](https://github.com/ringo380/ga-mcp-full)
 **Contact:** ringo380@gmail.com — or open a GitHub issue at https://github.com/ringo380/ga-mcp-full/issues
 
@@ -52,6 +52,10 @@ Google Analytics data fetched at runtime is held only in process memory long eno
 - **Your AI assistant vendor** (e.g., Anthropic for Claude Code) handles the AI-assistant side. Their privacy policy governs tool-result handling.
 
 `ga-mcp-full` itself is an intermediary that runs on your machine and does not introduce additional data-collection relationships.
+
+## This website
+
+The project website (https://ga-mcp.robworks.info) uses Google Analytics 4 to count visits: pages viewed, referring site, approximate location, and device and browser type. Google Analytics sets cookies in your browser to do this. It applies only to the website, never to the `ga-mcp-full` tool, and it is not connected to any Google account you authenticate with the tool. You can block it in your browser's cookie settings or with Google's opt-out add-on: https://tools.google.com/dlpage/gaoptout
 
 ## Why the `analytics.edit` and `analytics.readonly` scopes
 
